@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Taza Voice</string>
+  <key>CFBundleDisplayName</key><string>Taza Voice</string>
+  <key>CFBundleIdentifier</key><string>app.tazavoice</string>
+  <key>CFBundleExecutable</key><string>TazaVoice</string>
+  <key>ATSApplicationFontsPath</key><string>Fonts</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.2</string>
+  <key>CFBundleVersion</key><string>2</string>
+  <key>LSMinimumSystemVersion</key><string>14.2</string>
+  <key>LSUIElement</key><true/>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Taza Voice слушает микрофон, только пока ты держишь клавишу диктовки или идёт звонок. Всё распознаётся на этом Маке.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Чтобы записывать голос собеседника во время звонка.</string>
+</dict>
+</plist>
