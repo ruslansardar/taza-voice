@@ -39,6 +39,43 @@ def log(*a):
 
 JOBS = queue.Queue()
 
+# Локальная языковая модель (Qwen) для «причесать» и сортировки звонков. Необязательна:
+# если папки нет, программа обходится Claude или вставляет текст как есть.
+LLM_DIR = os.path.expanduser("~/.tazavoice/models/llm/Qwen3.5-4B-MLX-4bit")
+LLM = None
+
+
+def llm_available():
+    if not os.path.exists(os.path.join(LLM_DIR, "config.json")):
+        return False
+    try:
+        import mlx_lm  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def _llm(system, user, max_tokens):
+    """Выполняется в потоке модели, как и распознавание: MLX любит один поток."""
+    global LLM
+    from mlx_lm import load, generate
+    if LLM is None:
+        LLM = load(LLM_DIR)
+        log("Qwen загружен")
+    model, tok = LLM
+    msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    prompt = tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=False, enable_thinking=False)
+    return generate(model, tok, prompt=prompt, max_tokens=max_tokens)
+
+
+def do_llm(req):
+    if not llm_available():
+        raise RuntimeError("нет локальной модели")
+    t = time.time()
+    text = run(_llm, str(req.get("system", "")), str(req.get("user", "")), min(int(req.get("max_tokens", 400)), 2000))
+    log(f"qwen {time.time() - t:.2f} с")
+    return {"text": text.strip()}
+
 
 def worker(path):
     """Один поток держит модель и выполняет все распознавания по очереди."""
@@ -62,6 +99,11 @@ def worker(path):
                 except Exception as e:
                     log("не вышло на", dev, e)
         log("модель загружена:", DEVICE)
+        if llm_available():                            # Qwen держим тёплым, чтобы первая фраза не ждала загрузки
+            try:
+                _llm("Ответь: ок", "ок", 2)
+            except Exception as e:
+                log("Qwen не загрузился:", e)
     except Exception as e:
         log("модель не загрузилась:", e)
     while True:
@@ -357,7 +399,7 @@ class H(BaseHTTPRequestHandler):
         if not self.allowed():
             return self.reply(403, {})
         if self.path == "/health":
-            self.reply(200, {"ok": MODEL is not None, "device": DEVICE})
+            self.reply(200, {"ok": MODEL is not None, "device": DEVICE, "llm": LLM is not None})
         else:
             self.reply(404, {})
 
@@ -370,6 +412,8 @@ class H(BaseHTTPRequestHandler):
                 self.reply(200, do_dictate(req))
             elif self.path == "/meeting":
                 self.reply(200, do_meeting(req))
+            elif self.path == "/llm":
+                self.reply(200, do_llm(req))
             else:
                 self.reply(404, {})
         except Exception as e:

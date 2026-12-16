@@ -295,14 +295,16 @@ struct MenuPanel: View {
                 Button("Словарь") { store.openDictionary() }.buttonStyle(GhostButtonStyle())
                 Spacer()
             }
-            if Meeting.claudePath != nil {
+            if Meeting.claudePath != nil || engine.hasLLM {
                 HStack {
-                    Text("Причёсывать через Claude").font(TFont.sans(12.5, .medium)).foregroundStyle(Brand.ink)
+                    Text("Причёсывать текст").font(TFont.sans(12.5, .medium)).foregroundStyle(Brand.ink)
                     Spacer()
                     Switch(isOn: $store.polish)
                 }
                 Text(store.polish
-                     ? "Убираю «короче», «вот», повторы и ставлю точки. Плюс 2–4 секунды, нужен интернет. Короткие фразы вставляю сразу."
+                     ? (engine.hasLLM
+                        ? "Убираю «короче», «вот», повторы и ставлю точки. Своей моделью на Маке, без интернета, около секунды. Если она не справилась, через Claude."
+                        : "Убираю «короче», «вот», повторы и ставлю точки. Через Claude: плюс 2–4 секунды, нужен интернет.")
                      : "Вставляю слово в слово, сразу и без интернета.")
                     .font(TFont.sans(11)).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
@@ -401,11 +403,28 @@ struct MenuPanel: View {
                     Button(u.deletingPathExtension().lastPathComponent) { NSWorkspace.shared.open(u) }
                         .buttonStyle(.plain).font(TFont.sans(12)).foregroundStyle(Brand.ink).lineLimit(1)
                     Spacer()
+                    if u.deletingLastPathComponent().standardizedFileURL != store.meetingsDir.standardizedFileURL {
+                        Text(u.deletingLastPathComponent().lastPathComponent).font(TFont.sans(10.5)).foregroundStyle(Brand.muted)
+                    }
                     if Meeting.claudePath != nil {
                         if meeting.summarizing.contains(u) { ProgressView().controlSize(.mini) }
                         else { Button("Итоги") { meeting.summarize(u) }.buttonStyle(GhostButtonStyle()) }
                     }
                 }
+            }
+            if Meeting.claudePath != nil || engine.hasLLM {
+                HStack {
+                    Text("Раскладывать по папкам").font(TFont.sans(12)).foregroundStyle(Brand.ink)
+                    Spacer()
+                    Button("Папки") { store.openFolders() }.buttonStyle(GhostButtonStyle())
+                    Switch(isOn: $store.sortCalls)
+                }
+                Text(store.sortCalls
+                     ? (engine.hasLLM
+                        ? "Своя модель на Маке читает расшифровку и кладёт звонок в Работу, Друзей, Семью или Другое. Разговор никуда не уходит."
+                        : "Claude читает расшифровку и кладёт звонок в Работу, Друзей, Семью или Другое. Папки и подсказки правятся в «Папки».")
+                     : "Все звонки лежат в одной папке.")
+                    .font(TFont.sans(11)).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

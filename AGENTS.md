@@ -4,7 +4,7 @@ This file is for an AI assistant (Claude Code, OpenAI Codex / ChatGPT, Gemini CL
 
 ## What this is
 
-Taza Voice is a macOS menu-bar app for voice dictation. Hold a key, speak, release: the text is pasted where the cursor is. Speech recognition runs locally with Whisper large-v3-turbo on Apple Silicon (MLX). It can also record calls (two tracks: user and other side) and, optionally, clean up text and summarize calls through the `claude` CLI.
+Taza Voice is a macOS menu-bar app for voice dictation. Hold a key, speak, release: the text is pasted where the cursor is. Speech recognition runs locally with Whisper large-v3-turbo on Apple Silicon (MLX). It can also record calls (two tracks: user and other side) and sort transcripts into folders by topic. Text clean-up ("причесать") and call sorting run on a local LLM (Qwen3.5-4B, MLX) inside the same engine; the `claude` CLI is an optional fallback and is used for call summaries.
 
 UI text and code comments are in Russian.
 
@@ -28,7 +28,8 @@ It is idempotent: safe to run again after fixing a problem. What it does:
 1. Checks the architecture, Command Line Tools, ffmpeg, Python.
 2. Creates a venv at `~/.tazavoice/venv` and installs `mlx-whisper numpy scipy huggingface_hub`.
 3. Downloads `mlx-community/whisper-large-v3-turbo` to `~/.tazavoice/models/whisper-large-v3-turbo`.
-4. Runs `./build.sh`: `swift build -c release`, assembles `dist/TazaVoice.app`, signs it, installs to `/Applications/TazaVoice.app` and launches it.
+4. Optional (default yes, ~3 GB, needs 16 GB RAM to be comfortable): installs `mlx-lm` and downloads `mlx-community/Qwen3.5-4B-MLX-4bit` to `~/.tazavoice/models/llm/`. Skip with `TAZA_QWEN=0 ./setup.sh`. When stdin is a terminal it asks.
+5. Runs `./build.sh`: `swift build -c release`, assembles `dist/TazaVoice.app`, signs it, installs to `/Applications/TazaVoice.app` and launches it.
 
 If `xcode-select --install` pops up a dialog, the user must finish it, then run `./setup.sh` again.
 
@@ -51,10 +52,10 @@ You cannot grant these from the terminal. Tell the user where to click. If `fn` 
 | `Sources/TazaVoice/Dictation.swift` | hotkey (fn / right ⌥), recording, paste, floating pill UI, distributed-notification toggle `app.tazavoice.toggle` |
 | `Sources/TazaVoice/Engine.swift` | starts `server.py` with the venv Python and talks to it over HTTP; recognition language is set here (`"language": "ru"`) |
 | `Sources/TazaVoice/Meeting.swift` | call detection (which app took the mic), two-track recording, transcription, summaries via `claude -p` |
-| `Sources/TazaVoice/Polish.swift` | optional text clean-up via `claude -p`; contains the prompt |
+| `Sources/TazaVoice/Polish.swift` | text clean-up: local Qwen first (`Engine.llm`), `claude -p` fallback; contains the prompt and a sanity check |
 | `Sources/TazaVoice/Store.swift` | settings, dictionary and replacements files, history, default dictionary (`defaultWords`) |
 | `Sources/TazaVoice/Brand.swift` | colors, fonts, button styles |
-| `Resources/server.py` | local ASR server on `127.0.0.1:47321` (mlx-whisper, falls back to faster-whisper if MLX is missing) |
+| `Resources/server.py` | local engine on `127.0.0.1:47321`: `/dictate`, `/meeting` (mlx-whisper), `/llm` (Qwen via mlx-lm, optional), `/health` reports `llm: true` when Qwen is loaded. Rejects browser requests (Origin / Sec-Fetch-*) and foreign Host; writes transcripts only under `~/Documents/Taza Voice/Встречи`. All MLX work runs on one worker thread |
 | `Resources/Fonts/` | Medeo font (SIL OFL) |
 | `Info.plist` | bundle id `app.tazavoice`, `LSUIElement` (no Dock icon), usage descriptions |
 | `build.sh` / `setup.sh` | build+install / install from scratch |
@@ -70,6 +71,8 @@ User data (not in the repo):
 
 - **Language**: in `Engine.swift` change `"language": "ru"` (two places) to another Whisper code or `""` for auto-detect. Also the warm-up call in `server.py` uses `language="ru"`; it only affects warm-up. Translate UI strings in `App.swift` / `Dictation.swift` if the user wants.
 - **Default dictionary**: `Store.defaultWords`. Existing users keep their own `dictionary.txt`.
+- **Another local model**: change `LLM_DIR` in `server.py` to any MLX chat model folder.
+- **Call folders**: `~/Library/Application Support/TazaVoice/folders.txt`, one `Name: hint` per line, last line is the fallback. Code: `Meeting.classify` / `Meeting.move`, listing in `Store.reloadMeetings` (recursive).
 - **Another LLM instead of Claude**: `Polish.swift` and `Meeting.swift` look for a `claude` binary and run `claude -p "<prompt>"`, reading stdout. Swap the binary path and arguments for any CLI that takes a prompt and prints text (e.g. `codex exec`, `gemini -p`, `ollama run <model>`). If no CLI is found, these features are simply hidden/skipped.
 - **Hotkey**: chosen in the menu (fn or right ⌥); logic in `Dictation.swift`.
 - **Other call apps**: lists of bundle ids and window titles near the top of `Meeting.swift`.

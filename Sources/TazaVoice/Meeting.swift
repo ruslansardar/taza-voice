@@ -246,11 +246,15 @@ final class Meeting: ObservableObject {
                 _ = try await Engine.shared.meeting(mic: d.appendingPathComponent("mic.wav"),
                                                     sys: FileManager.default.fileExists(atPath: sys.path) ? sys : nil,
                                                     out: out, title: "Звонок \(app) · \(t.string(from: since))")
+                var file = out, folder = ""
+                if Store.shared.sortCalls, let f = await Meeting.classify(out), let moved = Meeting.move(out, to: f) {
+                    file = moved; folder = " · папка «\(f)»"
+                }
                 Store.shared.reloadMeetings()
                 let len = duration < 60 ? "\(Int(duration)) с" : "\(Int((duration / 60).rounded())) мин"
-                show(.saved("Звонок записан и сохранён · \(app), \(len)"), for: 6)
+                show(.saved("Звонок записан и сохранён · \(app), \(len)\(folder)"), for: 6)
                 Notifier.post(title: "Звонок записан и сохранён",
-                              body: "\(app), \(len). Нажми, чтобы открыть расшифровку.", file: out)
+                              body: "\(app), \(len)\(folder). Нажми, чтобы открыть расшифровку.", file: file)
             } catch {
                 lastError = "Расшифровка не получилась: \(error.localizedDescription)"
                 show(.failed("Звонок не расшифровался"), for: 5)
@@ -258,6 +262,64 @@ final class Meeting: ObservableObject {
             }
             state = .idle
         }
+    }
+
+    // MARK: папки через Claude
+
+    /// Спрашивает Claude, в какую папку положить звонок. nil, если Claude нет или ответ не понятен.
+    static func classify(_ url: URL) async -> String? {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        let folders = Store.shared.callFolders
+        guard let fallback = folders.last?.name else { return nil }
+        let list = folders.map { "- \($0.name): \($0.hint)" }.joined(separator: "\n")
+        let prompt = """
+        Ниже расшифровка звонка. «\(Store.shared.myName)» это владелец программы, «Собеседник» это те, кто на той стороне. \
+        Реши, в какую папку положить этот разговор, по его смыслу. Папки:
+        \(list)
+        Ответь только названием одной папки, ровно как оно написано, без пояснений. Если не уверен, ответь «\(fallback)».
+        """
+        // для длинных звонков хватит начала и конца
+        let input = text.count > 9000 ? String(text.prefix(6500)) + "\n…\n" + String(text.suffix(2500)) : text
+        // сначала своя модель на Маке: разговор никуда не уходит
+        if let a = await Engine.shared.llm(system: prompt, user: input, maxTokens: 20, timeout: 30)?.lowercased(),
+           let hit = folders.first(where: { a.contains($0.name.lowercased()) })?.name {
+            Log.write("звонок → папка (Qwen): \(hit)"); return hit
+        }
+        guard let claude = claudePath else { return nil }
+        let answer: String = await Task.detached {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+            p.arguments = ["-lc", "\"\(claude)\" -p --model haiku \"$TAZA_PROMPT\""]
+            var env = ProcessInfo.processInfo.environment; env["TAZA_PROMPT"] = prompt
+            p.environment = env
+            let inp = Pipe(), out = Pipe()
+            p.standardInput = inp; p.standardOutput = out; p.standardError = FileHandle.nullDevice
+            do {
+                try p.run()
+                inp.fileHandleForWriting.write(input.data(using: .utf8)!)
+                try? inp.fileHandleForWriting.close()
+                let data = out.fileHandleForReading.readDataToEndOfFile()
+                p.waitUntilExit()
+                return String(data: data, encoding: .utf8) ?? ""
+            } catch { return "" }
+        }.value
+        let a = answer.lowercased()
+        let hit = folders.first { a.contains($0.name.lowercased()) }?.name
+        Log.write("звонок → папка: \(hit ?? "не понял ответ «\(answer.prefix(40))»")")
+        return hit
+    }
+
+    /// Переносит расшифровку в подпапку. Возвращает новый путь.
+    static func move(_ url: URL, to folder: String) -> URL? {
+        let fm = FileManager.default
+        let dir = Store.shared.meetingsDir.appendingPathComponent(folder, isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        var dest = dir.appendingPathComponent(url.lastPathComponent)
+        var n = 2
+        while fm.fileExists(atPath: dest.path) {
+            dest = dir.appendingPathComponent("\(url.deletingPathExtension().lastPathComponent) (\(n)).md"); n += 1
+        }
+        do { try fm.moveItem(at: url, to: dest); return dest } catch { return nil }
     }
 
     // MARK: итоги через Claude

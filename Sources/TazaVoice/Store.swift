@@ -19,6 +19,8 @@ final class Store: ObservableObject {
     @Published var autoCalls: Bool { didSet { UserDefaults.standard.set(autoCalls, forKey: "autoCalls") } }
     /// «Причесать» диктовку через Claude (по умолчанию включено)
     @Published var polish: Bool { didSet { UserDefaults.standard.set(polish, forKey: "polish") } }
+    /// Раскладывать звонки по папкам (Работа, Друзья, Семья…) через Claude
+    @Published var sortCalls: Bool { didSet { UserDefaults.standard.set(sortCalls, forKey: "sortCalls") } }
     /// Запускать при входе в систему (Настройки → Основные → Объекты входа)
     @Published var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled {
         didSet {
@@ -33,6 +35,33 @@ final class Store: ObservableObject {
     let meetingsDir = URL(fileURLWithPath: NSHomeDirectory() + "/Documents/Taza Voice/Встречи")
     var dictionaryURL: URL { support.appendingPathComponent("dictionary.txt") }
     var replacementsURL: URL { support.appendingPathComponent("replacements.txt") }
+    var foldersURL: URL { support.appendingPathComponent("folders.txt") }
+
+    static let defaultFolders = """
+    # Папки для звонков. Одна строка: Название: о чём такие разговоры.
+    # Чем точнее подсказка, тем реже ошибки: допиши имена людей, компании, темы.
+    # Последняя папка идёт для всего, что не подошло.
+    Работа: клиенты, заказы, проекты, сроки, деньги за работу, коллеги, партнёры
+    Друзья: друзья и знакомые, встречи, отдых, просто поболтать
+    Семья: родные, родители, дети, дом, быт, здоровье близких
+    Другое: всё остальное
+
+    """
+
+    /// Папки из folders.txt: название и подсказка, о чём там разговоры
+    var callFolders: [(name: String, hint: String)] {
+        let text = (try? String(contentsOf: foldersURL, encoding: .utf8)) ?? Store.defaultFolders
+        return text.split(separator: "\n").compactMap { line in
+            let l = line.trimmingCharacters(in: .whitespaces)
+            guard !l.isEmpty, !l.hasPrefix("#") else { return nil }
+            let parts = l.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            let name = parts[0].replacingOccurrences(of: "/", with: "-")
+            guard !name.isEmpty, name != "." , name != ".." else { return nil }
+            return (name, parts.count > 1 ? parts[1] : "")
+        }
+    }
+
+    func openFolders() { NSWorkspace.shared.open(foldersURL) }
     private var historyURL: URL { support.appendingPathComponent("history.json") }
 
     static let defaultWords = """
@@ -59,11 +88,15 @@ final class Store: ObservableObject {
         hotKey = HotKey(rawValue: UserDefaults.standard.string(forKey: "hotKey") ?? "") ?? .fn
         autoCalls = UserDefaults.standard.object(forKey: "autoCalls") as? Bool ?? true
         polish = UserDefaults.standard.object(forKey: "polish") as? Bool ?? true
+        sortCalls = UserDefaults.standard.object(forKey: "sortCalls") as? Bool ?? true
         let fm = FileManager.default
         try? fm.createDirectory(at: support, withIntermediateDirectories: true)
         try? fm.createDirectory(at: meetingsDir, withIntermediateDirectories: true)
         if !fm.fileExists(atPath: dictionaryURL.path) {
             try? Store.defaultWords.write(to: dictionaryURL, atomically: true, encoding: .utf8)
+        }
+        if !fm.fileExists(atPath: foldersURL.path) {
+            try? Store.defaultFolders.write(to: foldersURL, atomically: true, encoding: .utf8)
         }
         if !fm.fileExists(atPath: replacementsURL.path) {
             try? "# Замены: как распозналось = как надо. Пополняется само, когда ты исправляешь диктовку.\nАквавойс = Aqua Voice\nАква Войс = Aqua Voice\n"
@@ -183,7 +216,10 @@ final class Store: ObservableObject {
     }
 
     func reloadMeetings() {
-        let files = (try? FileManager.default.contentsOfDirectory(at: meetingsDir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        // звонки лежат и в самой папке, и в подпапках (Работа, Друзья, Семья…)
+        let e = FileManager.default.enumerator(at: meetingsDir, includingPropertiesForKeys: [.contentModificationDateKey],
+                                               options: [.skipsHiddenFiles])
+        let files = (e?.allObjects as? [URL]) ?? []
         meetings = files.filter { $0.pathExtension == "md" }
             .sorted { ($0.modDate ?? .distantPast) > ($1.modDate ?? .distantPast) }
     }

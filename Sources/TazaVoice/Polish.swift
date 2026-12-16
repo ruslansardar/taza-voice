@@ -38,8 +38,29 @@ enum Polisher {
         """
     }
 
+    /// Ответ похож на почищенный текст, а не на выдумку или «выполненную» просьбу
+    static func sane(_ r: String, for text: String) -> String? {
+        let r = r.replacingOccurrences(of: "<диктовка>", with: "").replacingOccurrences(of: "</диктовка>", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !r.isEmpty, r.count < text.count * 3 / 2 + 40, r.count > text.count / 3 else { return nil }
+        return r
+    }
+
+    /// Сначала своя модель на Маке (быстро и без интернета), если не вышло, Claude. nil: вставится текст как есть.
+    @MainActor static func polish(_ text: String, words: [String]) async -> String? {
+        let started = Date()
+        if let r = await Engine.shared.llm(system: systemPrompt(words: words), user: "<диктовка>\n\(text)\n</диктовка>",
+                                           maxTokens: 600, timeout: 10) {
+            if let ok = sane(r, for: text) {
+                Log.write(String(format: "причесать (Qwen): %.1f с", Date().timeIntervalSince(started))); return ok
+            }
+            Log.write("причесать (Qwen): странный ответ, пробую Claude")
+        }
+        return await viaClaude(text, words: words)
+    }
+
     /// nil — Claude не ответил или ответил не по делу
-    static func polish(_ text: String, words: [String]) async -> String? {
+    static func viaClaude(_ text: String, words: [String]) async -> String? {
         guard let claude = claudePath else { return nil }
         let prompt = systemPrompt(words: words)
         let cwd = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/TazaVoice")

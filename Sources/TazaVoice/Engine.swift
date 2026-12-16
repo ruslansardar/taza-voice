@@ -11,6 +11,8 @@ final class Engine: ObservableObject {
 
     enum Status: Equatable { case starting, ready(String), failed(String) }
     @Published var status: Status = .starting
+    /// В движке загружена своя языковая модель (Qwen): «причесать» и папки работают без интернета
+    @Published var hasLLM = false
 
     private var process: Process?
     private var poll: Timer?
@@ -57,6 +59,8 @@ final class Engine: ObservableObject {
         guard let (data, _) = try? await URLSession.shared.data(for: req),
               let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               j["ok"] as? Bool == true else { return nil }
+        let llm = j["llm"] as? Bool ?? false
+        if hasLLM != llm { hasLLM = llm }
         return j["device"] as? String ?? "?"
     }
 
@@ -69,6 +73,14 @@ final class Engine: ObservableObject {
         let j = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
         if let err = j["error"] as? String { throw NSError(domain: "engine", code: 1, userInfo: [NSLocalizedDescriptionKey: err]) }
         return j
+    }
+
+    /// Задание своей модели на Маке. nil, если модели нет или она не ответила.
+    func llm(system: String, user: String, maxTokens: Int = 400, timeout: TimeInterval = 15) async -> String? {
+        guard hasLLM else { return nil }
+        let j = try? await post("/llm", ["system": system, "user": user, "max_tokens": maxTokens], timeout: timeout)
+        guard let t = j?["text"] as? String, !t.isEmpty else { return nil }
+        return t
     }
 
     func dictate(wav: URL) async throws -> String {
