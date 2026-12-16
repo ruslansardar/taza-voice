@@ -283,7 +283,7 @@ final class Meeting: ObservableObject {
         // сначала своя модель на Маке: разговор никуда не уходит
         if let a = await Engine.shared.llm(system: prompt, user: input, maxTokens: 20, timeout: 30)?.lowercased(),
            let hit = folders.first(where: { a.contains($0.name.lowercased()) })?.name {
-            Log.write("звонок → папка (Qwen): \(hit)"); return hit
+            Log.write("звонок → папка (\(Engine.shared.llmName)): \(hit)"); return hit
         }
         guard let claude = claudePath else { return nil }
         let answer: String = await Task.detached {

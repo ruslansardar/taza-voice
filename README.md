@@ -71,7 +71,7 @@ cd taza-voice
 - **Язык.** Сейчас распознавание настроено на русский. Поменять: в `Sources/TazaVoice/Engine.swift` заменить `"language": "ru"` на нужный код (`"en"`, `"kk"`, `"uz"`…) или на `""` для автоопределения, потом `./build.sh`.
 - **Словарь по умолчанию.** `Store.defaultWords` в `Sources/TazaVoice/Store.swift`.
 - **Как причёсывается текст.** Подсказка для Claude в `Sources/TazaVoice/Polish.swift`.
-- **Другая модель вместо Qwen.** Путь задан в `LLM_DIR` в `Resources/server.py`. Подойдёт любая модель в формате MLX с [huggingface.co/mlx-community](https://huggingface.co/mlx-community).
+- **Другая модель вместо Qwen.** Скачай любую модель в формате MLX с [huggingface.co/mlx-community](https://huggingface.co/mlx-community) в папку `~/.tazavoice/models/llm/<имя>`. Когда моделей больше одной, в меню появляется выбор «Модель на Маке».
 - **Вместо Claude другой ИИ.** Программа вызывает `claude -p "<задание>"` (в `Polish.swift` и `Meeting.swift`). Можно заменить на любую консольную программу, которая принимает задание и возвращает текст.
 
 После любых правок: `./build.sh` (пересоберёт и перезапустит программу).

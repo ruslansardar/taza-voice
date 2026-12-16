@@ -13,6 +13,37 @@ final class Engine: ObservableObject {
     @Published var status: Status = .starting
     /// В движке загружена своя языковая модель (Qwen): «причесать» и папки работают без интернета
     @Published var hasLLM = false
+    /// Какая модель загружена (имя папки в ~/.tazavoice/models/llm)
+    @Published var llmFolder = ""
+    var llmName: String { Engine.pretty(llmFolder) }
+
+    static let llmRoot = NSHomeDirectory() + "/.tazavoice/models/llm"
+    static let llmChoiceFile = NSHomeDirectory() + "/.tazavoice/llm.txt"
+    /// «gemma-3-4b-it-qat-4bit» → «Gemma 3 4B», «Qwen3.5-4B-MLX-4bit» → «Qwen 3.5 4B»
+    static func pretty(_ folder: String) -> String {
+        let l = folder.lowercased()
+        if l.hasPrefix("gemma-3-4b") { return "Gemma 3 4B" }
+        if l.hasPrefix("qwen3.5-4b") { return "Qwen 3.5 4B" }
+        return folder.isEmpty ? "модель" : String(folder.split(separator: "-").first ?? Substring(folder))
+    }
+    /// Скачанные модели, из которых можно выбрать
+    static var llmModels: [String] {
+        let fm = FileManager.default
+        return ((try? fm.contentsOfDirectory(atPath: llmRoot)) ?? [])
+            .filter { fm.fileExists(atPath: llmRoot + "/\($0)/config.json") }.sorted()
+    }
+
+    /// Сменить модель: запоминаем выбор и перезапускаем движок (минуты не надо, секунды 3–5)
+    func switchLLM(to folder: String) {
+        try? folder.write(toFile: Engine.llmChoiceFile, atomically: true, encoding: .utf8)
+        llmFolder = folder; hasLLM = false; status = .starting
+        if let p = process, p.isRunning { p.terminate() }
+        else {   // движок мог остаться от прошлого запуска программы
+            let k = Process(); k.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+            k.arguments = ["-f", "Contents/Resources/server.py"]; try? k.run(); k.waitUntilExit()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Engine.shared.launch() }
+    }
 
     private var process: Process?
     private var poll: Timer?
@@ -33,7 +64,7 @@ final class Engine: ObservableObject {
         }
     }
 
-    private func launch() {
+    fileprivate func launch() {
         guard process?.isRunning != true else { return }
         guard FileManager.default.fileExists(atPath: Engine.python) else {
             status = .failed("Нет ~/.tazavoice: запусти setup.sh"); return
@@ -61,6 +92,7 @@ final class Engine: ObservableObject {
               j["ok"] as? Bool == true else { return nil }
         let llm = j["llm"] as? Bool ?? false
         if hasLLM != llm { hasLLM = llm }
+        if let n = j["llm_name"] as? String, n != llmFolder { llmFolder = n }
         return j["device"] as? String ?? "?"
     }
 

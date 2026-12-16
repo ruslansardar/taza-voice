@@ -41,7 +41,13 @@ JOBS = queue.Queue()
 
 # Локальная языковая модель (Qwen) для «причесать» и сортировки звонков. Необязательна:
 # если папки нет, программа обходится Claude или вставляет текст как есть.
-LLM_DIR = os.path.expanduser("~/.tazavoice/models/llm/Qwen3.5-4B-MLX-4bit")
+LLM_ROOT = os.path.expanduser("~/.tazavoice/models/llm")
+try:                                   # какую модель взять, программа пишет в ~/.tazavoice/llm.txt
+    LLM_NAME = open(os.path.expanduser("~/.tazavoice/llm.txt"), encoding="utf-8").read().strip()
+except OSError:
+    LLM_NAME = ""
+LLM_NAME = os.path.basename(LLM_NAME) or "Qwen3.5-4B-MLX-4bit"
+LLM_DIR = os.path.join(LLM_ROOT, LLM_NAME)
 LLM = None
 
 
@@ -61,7 +67,7 @@ def _llm(system, user, max_tokens):
     from mlx_lm import load, generate
     if LLM is None:
         LLM = load(LLM_DIR)
-        log("Qwen загружен")
+        log("загружена модель", LLM_NAME)
     model, tok = LLM
     msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     prompt = tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=False, enable_thinking=False)
@@ -73,7 +79,7 @@ def do_llm(req):
         raise RuntimeError("нет локальной модели")
     t = time.time()
     text = run(_llm, str(req.get("system", "")), str(req.get("user", "")), min(int(req.get("max_tokens", 400)), 2000))
-    log(f"qwen {time.time() - t:.2f} с")
+    log(f"{LLM_NAME} {time.time() - t:.2f} с")
     return {"text": text.strip()}
 
 
@@ -103,7 +109,7 @@ def worker(path):
             try:
                 _llm("Ответь: ок", "ок", 2)
             except Exception as e:
-                log("Qwen не загрузился:", e)
+                log("модель", LLM_NAME, "не загрузилась:", e)
     except Exception as e:
         log("модель не загрузилась:", e)
     while True:
@@ -399,7 +405,7 @@ class H(BaseHTTPRequestHandler):
         if not self.allowed():
             return self.reply(403, {})
         if self.path == "/health":
-            self.reply(200, {"ok": MODEL is not None, "device": DEVICE, "llm": LLM is not None})
+            self.reply(200, {"ok": MODEL is not None, "device": DEVICE, "llm": LLM is not None, "llm_name": LLM_NAME})
         else:
             self.reply(404, {})
 

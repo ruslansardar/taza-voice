@@ -58,9 +58,9 @@ enum Polisher {
         if let r = await Engine.shared.llm(system: systemPrompt(words: words), user: "<диктовка>\n\(text)\n</диктовка>",
                                            maxTokens: 600, timeout: 10) {
             if let ok = sane(r, for: text) {
-                Log.write(String(format: "причесать (Qwen): %.1f с, %d → %d знаков", Date().timeIntervalSince(started), text.count, ok.count)); return ok
+                Log.write(String(format: "причесать (%@): %.1f с, %d → %d знаков", Engine.shared.llmName, Date().timeIntervalSince(started), text.count, ok.count)); return ok
             }
-            Log.write("причесать (Qwen): странный ответ, пробую Claude")
+            Log.write("причесать (\(Engine.shared.llmName)): странный ответ, пробую Claude")
         }
         return await viaClaude(text, words: words)
     }

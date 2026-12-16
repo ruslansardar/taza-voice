@@ -71,7 +71,7 @@ User data (not in the repo):
 
 - **Language**: in `Engine.swift` change `"language": "ru"` (two places) to another Whisper code or `""` for auto-detect. Also the warm-up call in `server.py` uses `language="ru"`; it only affects warm-up. Translate UI strings in `App.swift` / `Dictation.swift` if the user wants.
 - **Default dictionary**: `Store.defaultWords`. Existing users keep their own `dictionary.txt`.
-- **Another local model**: change `LLM_DIR` in `server.py` to any MLX chat model folder.
+- **Another local model**: put any MLX chat model folder into `~/.tazavoice/models/llm/`. The menu shows a picker when there is more than one; the choice is stored in `~/.tazavoice/llm.txt` (folder name) and the engine restarts with it.
 - **Call folders**: `~/Library/Application Support/TazaVoice/folders.txt`, one `Name: hint` per line, last line is the fallback. Code: `Meeting.classify` / `Meeting.move`, listing in `Store.reloadMeetings` (recursive).
 - **Another LLM instead of Claude**: `Polish.swift` and `Meeting.swift` look for a `claude` binary and run `claude -p "<prompt>"`, reading stdout. Swap the binary path and arguments for any CLI that takes a prompt and prints text (e.g. `codex exec`, `gemini -p`, `ollama run <model>`). If no CLI is found, these features are simply hidden/skipped.
 - **Hotkey**: chosen in the menu (fn or right ⌥); logic in `Dictation.swift`.

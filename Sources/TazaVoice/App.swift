@@ -241,7 +241,7 @@ struct MenuPanel: View {
                 Text("Taza Voice").font(TFont.sans(16, .bold)).foregroundStyle(Brand.ink)
                 HStack(spacing: 6) {
                     switch engine.status {
-                    case .ready(let d): Dot(color: .green); Text("Движок готов · \(d)\(engine.hasLLM ? " + Qwen" : "") · без интернета")
+                    case .ready(let d): Dot(color: .green); Text("Движок готов · \(d)\(engine.hasLLM ? " + \(engine.llmName)" : "") · без интернета")
                     case .starting: Dot(color: .orange); Text("Загружаю модель…")
                     case .failed(let e): Dot(color: .red); Text(e)
                     }
@@ -303,10 +303,21 @@ struct MenuPanel: View {
                 }
                 Text(store.polish
                      ? (engine.hasLLM
-                        ? "Убираю «короче», «вот», повторы и ставлю точки. Работает Qwen прямо на Маке: без интернета, около секунды. Если он не справился, подхватывает Claude."
+                        ? "Убираю «короче», «вот», повторы и ставлю точки. Работает \(engine.llmName) прямо на Маке: без интернета, около секунды. Если не справилась, подхватывает Claude."
                         : "Убираю «короче», «вот», повторы и ставлю точки. Через Claude: плюс 2–4 секунды, нужен интернет.")
                      : "Вставляю слово в слово, сразу и без интернета.")
                     .font(TFont.sans(11)).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            if Engine.llmModels.count > 1 {
+                HStack {
+                    Text("Модель на Маке").font(TFont.sans(12)).foregroundStyle(Brand.ink)
+                    Spacer()
+                    Menu(engine.hasLLM ? engine.llmName : "загружаю…") {
+                        ForEach(Engine.llmModels, id: \.self) { m in
+                            Button((m == engine.llmFolder ? "✓ " : "") + Engine.pretty(m)) { engine.switchLLM(to: m) }
+                        }
+                    }.fixedSize()
+                }
             }
             if store.hotKey == .fn {
                 Text("Если на fn открываются эмодзи: Настройки → Клавиатура → «Нажатие 🌐» → «Ничего не делать».")
@@ -421,7 +432,7 @@ struct MenuPanel: View {
                 }
                 Text(store.sortCalls
                      ? (engine.hasLLM
-                        ? "Qwen на Маке читает расшифровку и кладёт звонок в Работу, Друзей, Семью или Другое. Разговор никуда не уходит."
+                        ? "\(engine.llmName) на Маке читает расшифровку и кладёт звонок в Работу, Друзей, Семью или Другое. Разговор никуда не уходит."
                         : "Claude читает расшифровку и кладёт звонок в Работу, Друзей, Семью или Другое. Папки и подсказки правятся в «Папки».")
                      : "Все звонки лежат в одной папке.")
                     .font(TFont.sans(11)).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
