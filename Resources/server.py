@@ -20,6 +20,9 @@ except Exception:
 LOCAL_MODEL = os.path.expanduser("~/.tazavoice/models/whisper-large-v3-turbo")
 MLX_REPO = LOCAL_MODEL if os.path.exists(os.path.join(LOCAL_MODEL, "config.json")) else "mlx-community/whisper-large-v3-turbo"
 
+# Расшифровки звонков пишутся только сюда (защита: движок не пишет файлы где попало)
+MEETINGS_DIR = os.path.realpath(os.path.expanduser("~/Documents/Taza Voice/Встречи"))
+
 FFMPEG = next((p for p in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg") if os.path.exists(p)), "ffmpeg")
 LOCK = threading.Lock()
 MODEL = None
@@ -312,8 +315,10 @@ def do_meeting(req):
             merged[-1] = (merged[-1][0], e, who, merged[-1][3] + " " + t)
         else:
             merged.append((s, e, who, t))
-    title = req.get("title", "Звонок")
-    out = req["out"]
+    title = str(req.get("title", "Звонок")).replace("\n", " ")
+    out = os.path.realpath(req["out"])
+    if not (out.startswith(MEETINGS_DIR + os.sep) and out.endswith(".md")):
+        raise ValueError("расшифровку можно писать только в папку звонков")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         f.write(f"# {title}\n\n")
@@ -339,13 +344,26 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def allowed(self):
+        """Движок отвечает только самой программе. Браузер всегда шлёт Origin / Sec-Fetch-*,
+        поэтому запросы с любых сайтов отбрасываются (иначе страница в браузере могла бы
+        дёргать движок на 127.0.0.1). Host проверяем от подмены DNS."""
+        if self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site") or self.headers.get("Sec-Fetch-Mode"):
+            return False
+        host = (self.headers.get("Host") or "").split(":")[0]
+        return host in ("127.0.0.1", "localhost")
+
     def do_GET(self):
+        if not self.allowed():
+            return self.reply(403, {})
         if self.path == "/health":
             self.reply(200, {"ok": MODEL is not None, "device": DEVICE})
         else:
             self.reply(404, {})
 
     def do_POST(self):
+        if not self.allowed():
+            return self.reply(403, {})
         try:
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             if self.path == "/dictate":
